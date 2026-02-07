@@ -19,8 +19,9 @@ import { RoomShare } from "@/components/room-share";
 import { AiAssistant } from "@/components/ai-assistant";
 import { INITIAL_GAME_STATE, INITIAL_PLAYS, PLAYERS, type Play, type GameState } from "@/lib/game-data";
 import type { ChatMessage } from "@shared/schema";
-import { LogOut, Trophy, Sun, Moon } from "lucide-react";
+import { LogOut, Trophy, Sun, Moon, PlayCircle } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
+import { Link } from "wouter";
 
 export default function Dashboard() {
   const { user, logout } = useAuth();
@@ -52,7 +53,7 @@ export default function Dashboard() {
     question: p.question,
     yesVotes: p.yesVotes || 0,
     noVotes: p.noVotes || 0,
-    userVote: localVotes[p.id] || null,
+    userVote: (localVotes[p.id] as "yes" | "no") || null,
     isActive: p.isActive,
   }));
 
@@ -178,6 +179,12 @@ export default function Dashboard() {
           </div>
 
           <div className="flex items-center gap-2">
+            <Link href="/simulate">
+              <Button data-testid="button-simulation-mode" size="sm" variant="outline">
+                <PlayCircle className="w-4 h-4 mr-1" />
+                <span className="hidden sm:inline">Simulate</span>
+              </Button>
+            </Link>
             <RoomShare
               roomCode={roomCode}
               onCreateRoom={() => createRoomMutation.mutate()}

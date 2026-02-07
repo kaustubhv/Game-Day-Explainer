@@ -16,11 +16,12 @@ A "Super Bowl LX Live Explainer" web application for American Football beginners
 - Dashboard with scoreboard, play-by-play feed, hype chat, polls, win probability, player cards, glossary
 - AI-powered play explanations for beginners
 - **AI Chat Agent ("Gridiron Guide")** - floating chat panel where users can ask any football question and get beginner-friendly AI answers with conversation history
+- **Simulation Mode** - replay any past NFL game with AI-generated play-by-play including player names, yards, tackles, and special touchdown visuals (route: /simulate, endpoint: POST /api/simulate)
 - Watch party rooms with shareable codes
 - Dark/light theme with Seahawks (navy/green) and Patriots (red/blue) colors
 
 ## Project Structure
-- `client/src/pages/` - Landing, Dashboard, Room pages
+- `client/src/pages/` - Landing, Dashboard, Room, Simulation pages
 - `client/src/components/` - UI components (scoreboard, play-feed, chat-panel, poll-widget, etc.)
 - `client/src/lib/game-data.ts` - Initial game state, plays, and player data
 - `server/routes.ts` - API endpoints with Zod validation
@@ -34,6 +35,7 @@ A "Super Bowl LX Live Explainer" web application for American Football beginners
 - `poll_votes` - User votes on polls
 
 ## Recent Changes
+- Added Simulation Mode - new /simulate page with POST /api/simulate endpoint, AI-generated play-by-play, timed play reveal with play/pause/speed controls, live scoreboard, and touchdown overlay animation
 - Added AI Chat Agent ("Gridiron Guide") - floating panel with POST /api/ai-chat endpoint, conversation history, and suggested questions
 - Fixed poll system to fetch from API instead of hardcoded data
 - Fixed WebSocket broadcast to use room-specific codes instead of "global"

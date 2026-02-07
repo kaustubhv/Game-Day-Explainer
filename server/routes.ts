@@ -272,7 +272,7 @@ Keep answers concise (2-4 sentences unless the user asks for detail). Use everyd
       ];
 
       const response = await openai.chat.completions.create({
-        model: "gpt-5-nano",
+        model: "gpt-5.1",
         messages,
         max_completion_tokens: 400,
       });
@@ -282,6 +282,168 @@ Keep answers concise (2-4 sentences unless the user asks for detail). Use everyd
     } catch (error) {
       console.error("Error in AI chat:", error);
       res.status(500).json({ message: "Failed to get AI response" });
+    }
+  });
+
+  const simulateBody = z.object({
+    game: z.string().min(3).max(200),
+  });
+
+  app.post("/api/simulate", isAuthenticated, async (req, res) => {
+    try {
+      const parsed = simulateBody.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Please provide a valid game description" });
+      }
+
+      const { game } = parsed.data;
+      const maxRetries = 2;
+
+      const systemPrompt = `Return ONLY valid JSON with no markdown or explanation. Generate 8 key plays from an NFL game using this exact structure:
+{"homeTeam":{"code":"XX","name":"Team","color":"#hex"},"awayTeam":{"code":"YY","name":"Team","color":"#hex"},"finalScore":{"home":0,"away":0},"plays":[{"id":1,"quarter":1,"time":"12:00","teamCode":"XX","type":"Pass","description":"Short desc","yardsGained":5,"playerName":"Name","tackledBy":"Name","isTouchdown":false,"isKeyPlay":false,"homeScore":0,"awayScore":0}]}`;
+
+      function extractAndRepairJson(raw: string): string {
+        let cleaned = raw.replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
+        const firstBrace = cleaned.indexOf("{");
+        if (firstBrace > 0) cleaned = cleaned.substring(firstBrace);
+        if (firstBrace < 0) return "";
+
+        try { JSON.parse(cleaned); return cleaned; } catch {}
+
+        const lastBrace = cleaned.lastIndexOf("}");
+        if (lastBrace > 0) {
+          cleaned = cleaned.substring(0, lastBrace + 1);
+          let openBraces = 0, openBrackets = 0;
+          for (const ch of cleaned) {
+            if (ch === "{") openBraces++;
+            if (ch === "}") openBraces--;
+            if (ch === "[") openBrackets++;
+            if (ch === "]") openBrackets--;
+          }
+          for (let i = 0; i < openBrackets; i++) cleaned += "]";
+          for (let i = 0; i < openBraces; i++) cleaned += "}";
+        }
+        return cleaned;
+      }
+
+      let data: any = null;
+      let lastError = "";
+
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          const response = await openai.chat.completions.create({
+            model: "gpt-5.1",
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: `Generate play-by-play JSON for: ${game}. Use real player names. Keep descriptions under 10 words.` }
+            ],
+            max_completion_tokens: 2048,
+          });
+
+          const raw = response.choices?.[0]?.message?.content || "";
+          const finishReason = response.choices?.[0]?.finish_reason || "unknown";
+          console.log(`Simulation attempt ${attempt + 1}: finish_reason=${finishReason}, raw length=${raw.length}`);
+
+          if (raw.length === 0) {
+            lastError = "Empty AI response";
+            console.log("Empty response, retrying...");
+            continue;
+          }
+
+          const cleaned = extractAndRepairJson(raw);
+          if (cleaned.length === 0) {
+            lastError = "No JSON found in response";
+            continue;
+          }
+
+          data = JSON.parse(cleaned);
+          break;
+        } catch (parseErr: any) {
+          lastError = parseErr?.message || "Parse error";
+          console.error(`Simulation attempt ${attempt + 1} parse error:`, lastError);
+        }
+      }
+
+      if (!data) {
+        return res.status(500).json({ message: "Failed to generate simulation after multiple attempts. Please try again." });
+      }
+
+      try {
+
+        const teamSchema = z.object({ code: z.string(), name: z.string(), color: z.string().default("#333333") });
+        const simResponseSchema = z.object({
+          homeTeam: teamSchema.optional(),
+          home_team: teamSchema.optional(),
+          awayTeam: teamSchema.optional(),
+          away_team: teamSchema.optional(),
+          finalScore: z.object({ home: z.number(), away: z.number() }).optional(),
+          final_score: z.object({ home: z.number(), away: z.number() }).optional(),
+          plays: z.array(z.object({
+            id: z.coerce.number(),
+            quarter: z.coerce.number(),
+            time: z.string(),
+            teamCode: z.string().optional().default(""),
+            team: z.string().optional(),
+            type: z.string(),
+            description: z.string(),
+            yardsGained: z.coerce.number().optional().default(0),
+            yards_gained: z.coerce.number().optional(),
+            playerName: z.string().nullable().optional().default("Unknown"),
+            player_name: z.string().nullable().optional(),
+            defender: z.string().nullable().optional().default(null),
+            tackledBy: z.string().nullable().optional().default(null),
+            tackled_by: z.string().nullable().optional(),
+            isTouchdown: z.boolean().optional().default(false),
+            is_touchdown: z.boolean().optional(),
+            isKeyPlay: z.boolean().optional().default(false),
+            is_key_play: z.boolean().optional(),
+            homeScore: z.coerce.number().optional().default(0),
+            home_score: z.coerce.number().optional(),
+            awayScore: z.coerce.number().optional().default(0),
+            away_score: z.coerce.number().optional(),
+          }).transform(p => ({
+            id: p.id,
+            quarter: p.quarter,
+            time: p.time,
+            teamCode: p.teamCode || p.team || "",
+            type: p.type,
+            description: p.description,
+            yardsGained: p.yardsGained ?? p.yards_gained ?? 0,
+            playerName: p.playerName ?? p.player_name ?? "Unknown",
+            defender: p.defender ?? null,
+            tackledBy: p.tackledBy ?? p.tackled_by ?? null,
+            isTouchdown: p.isTouchdown ?? p.is_touchdown ?? false,
+            isKeyPlay: p.isKeyPlay ?? p.is_key_play ?? false,
+            homeScore: p.homeScore ?? p.home_score ?? 0,
+            awayScore: p.awayScore ?? p.away_score ?? 0,
+          }))).min(1),
+        });
+
+        const validated = simResponseSchema.safeParse(data);
+        if (!validated.success) {
+          console.error("Simulation response failed validation:", validated.error.issues.map(i => `${i.path.join(".")}: ${i.message}`).join("; "));
+          console.error("Keys in response:", Object.keys(data));
+          if (data.plays) console.error("First play keys:", Object.keys(data.plays[0] || {}));
+          return res.status(500).json({ message: "Generated data was in an unexpected format. Please try again." });
+        }
+
+        const v = validated.data;
+        const normalized = {
+          homeTeam: v.homeTeam || v.home_team || { code: "HOME", name: "Home Team", color: "#333333" },
+          awayTeam: v.awayTeam || v.away_team || { code: "AWAY", name: "Away Team", color: "#666666" },
+          finalScore: v.finalScore || v.final_score || { home: 0, away: 0 },
+          plays: v.plays,
+        };
+
+        res.json(normalized);
+      } catch (parseErr: any) {
+        console.error("Failed to parse simulation response. Error:", parseErr?.message);
+        console.error("Raw response (first 500 chars):", raw.substring(0, 500));
+        res.status(500).json({ message: "Failed to generate simulation. Please try again." });
+      }
+    } catch (error) {
+      console.error("Error generating simulation:", error);
+      res.status(500).json({ message: "Failed to generate simulation" });
     }
   });
 

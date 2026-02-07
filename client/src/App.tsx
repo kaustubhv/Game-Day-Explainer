@@ -8,6 +8,7 @@ import { useAuth } from "@/hooks/use-auth";
 import Landing from "@/pages/landing";
 import Dashboard from "@/pages/dashboard";
 import RoomPage from "@/pages/room";
+import Simulation from "@/pages/simulation";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -27,6 +28,7 @@ function Router() {
   return (
     <Switch>
       <Route path="/" component={user ? Dashboard : Landing} />
+      <Route path="/simulate" component={Simulation} />
       <Route path="/room/:code" component={RoomPage} />
       <Route component={NotFound} />
     </Switch>

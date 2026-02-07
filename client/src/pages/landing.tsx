@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Zap, MessageCircle, TrendingUp, Users, ArrowRight, Trophy } from "lucide-react";
+import { Zap, MessageCircle, TrendingUp, Users, ArrowRight, Trophy, PlayCircle } from "lucide-react";
 
 export default function Landing() {
   return (
@@ -140,6 +140,20 @@ export default function Landing() {
                   <h3 className="font-semibold text-sm mb-1">Watch Party Rooms</h3>
                   <p className="text-xs text-muted-foreground leading-relaxed">
                     Create a unique room link and invite your friends to watch together. Share reactions and celebrate every play.
+                  </p>
+                </div>
+              </div>
+            </Card>
+
+            <Card className="p-6 sm:col-span-2 bg-gradient-to-r from-amber-500/5 to-amber-600/5 dark:from-amber-500/10 dark:to-amber-600/10">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-md bg-amber-500/10 flex items-center justify-center flex-shrink-0">
+                  <PlayCircle className="w-5 h-5 text-amber-500" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-sm mb-1">Simulation Mode</h3>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Replay any classic NFL game play-by-play. Watch Super Bowl XLIX, the 28-3 comeback, and more unfold with detailed player stats, yard gains, tackles, and special touchdown celebrations.
                   </p>
                 </div>
               </div>
