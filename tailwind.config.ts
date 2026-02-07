@@ -81,6 +81,16 @@ export default {
           busy: "rgb(239 68 68)",
           offline: "rgb(156 163 175)",
         },
+        seahawks: {
+          navy: "rgb(0 34 68)",
+          green: "rgb(105 190 40)",
+          grey: "rgb(165 172 175)",
+        },
+        patriots: {
+          navy: "rgb(0 34 68)",
+          red: "rgb(198 12 48)",
+          silver: "rgb(176 183 188)",
+        },
       },
       fontFamily: {
         sans: ["var(--font-sans)"],
@@ -100,6 +110,8 @@ export default {
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
+        "pulse-slow": "pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite",
+        "slide-up": "slideUp 0.3s ease-out",
       },
     },
   },
