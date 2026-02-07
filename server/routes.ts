@@ -227,6 +227,64 @@ Situation: ${gameState.down}${getOrdinal(gameState.down)} down, ${gameState.yard
     }
   });
 
+  const aiChatBody = z.object({
+    message: z.string().min(1).max(1000),
+    history: z.array(z.object({
+      role: z.enum(["user", "assistant"]),
+      content: z.string(),
+    })).max(20).optional(),
+  });
+
+  app.post("/api/ai-chat", isAuthenticated, async (req, res) => {
+    try {
+      const parsed = aiChatBody.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Invalid chat request" });
+      }
+
+      const { message, history = [] } = parsed.data;
+
+      const messages: { role: "system" | "user" | "assistant"; content: string }[] = [
+        {
+          role: "system",
+          content: `You are "Gridiron Guide", a fun and friendly AI assistant built into a Super Bowl LX live explainer app (Seattle Seahawks vs New England Patriots). You help complete beginners understand American football.
+
+Your personality: enthusiastic, patient, uses simple analogies, never condescending. You love making football accessible to everyone.
+
+You can help with:
+- Explaining football rules, positions, and strategies in simple terms
+- Answering questions about the Seahawks and Patriots players, history, and stats
+- Breaking down what just happened in the game
+- Explaining penalties, scoring, formations, and play types
+- Fun facts about the Super Bowl, the teams, and football culture
+- Recommending what to watch for next in the game
+
+Current game context: Super Bowl LX, Seattle Seahawks vs New England Patriots. The Seahawks are currently leading 3-0 in the 1st quarter.
+
+Key players to know:
+- Seahawks: Geno Smith (QB), Kenneth Walker III (RB), DK Metcalf (WR), Devon Witherspoon (CB)
+- Patriots: Drake Maye (QB), Rhamondre Stevenson (RB), Ja'Lynn Polk (WR), Christian Barmore (DT)
+
+Keep answers concise (2-4 sentences unless the user asks for detail). Use everyday analogies. If you don't know something specific about the live game, say so honestly and offer what you do know.`
+        },
+        ...history.map(h => ({ role: h.role as "user" | "assistant", content: h.content })),
+        { role: "user" as const, content: message },
+      ];
+
+      const response = await openai.chat.completions.create({
+        model: "gpt-5-nano",
+        messages,
+        max_completion_tokens: 400,
+      });
+
+      const reply = response.choices[0]?.message?.content || "Sorry, I couldn't come up with an answer right now.";
+      res.json({ reply });
+    } catch (error) {
+      console.error("Error in AI chat:", error);
+      res.status(500).json({ message: "Failed to get AI response" });
+    }
+  });
+
   app.get("/api/game/state", (req, res) => {
     res.json({
       quarter: 1,

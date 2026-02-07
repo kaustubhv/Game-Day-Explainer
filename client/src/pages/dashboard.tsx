@@ -16,6 +16,7 @@ import { WinProbability } from "@/components/win-probability";
 import { PlayerCard } from "@/components/player-card";
 import { Glossary } from "@/components/glossary";
 import { RoomShare } from "@/components/room-share";
+import { AiAssistant } from "@/components/ai-assistant";
 import { INITIAL_GAME_STATE, INITIAL_PLAYS, PLAYERS, type Play, type GameState } from "@/lib/game-data";
 import type { ChatMessage } from "@shared/schema";
 import { LogOut, Trophy, Sun, Moon } from "lucide-react";
@@ -288,6 +289,8 @@ export default function Dashboard() {
           </div>
         </div>
       </main>
+
+      <AiAssistant />
     </div>
   );
 }

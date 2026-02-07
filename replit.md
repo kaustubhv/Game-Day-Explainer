@@ -15,6 +15,7 @@ A "Super Bowl LX Live Explainer" web application for American Football beginners
 - Landing page with game day theme
 - Dashboard with scoreboard, play-by-play feed, hype chat, polls, win probability, player cards, glossary
 - AI-powered play explanations for beginners
+- **AI Chat Agent ("Gridiron Guide")** - floating chat panel where users can ask any football question and get beginner-friendly AI answers with conversation history
 - Watch party rooms with shareable codes
 - Dark/light theme with Seahawks (navy/green) and Patriots (red/blue) colors
 
@@ -33,6 +34,7 @@ A "Super Bowl LX Live Explainer" web application for American Football beginners
 - `poll_votes` - User votes on polls
 
 ## Recent Changes
+- Added AI Chat Agent ("Gridiron Guide") - floating panel with POST /api/ai-chat endpoint, conversation history, and suggested questions
 - Fixed poll system to fetch from API instead of hardcoded data
 - Fixed WebSocket broadcast to use room-specific codes instead of "global"
 - Added Zod request validation to all POST endpoints
