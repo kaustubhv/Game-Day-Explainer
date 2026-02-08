@@ -8,7 +8,8 @@ A "Super Bowl LX Live Explainer" web application for American Football beginners
 - **Backend**: Express.js with WebSocket support
 - **Database**: PostgreSQL (Neon-backed via Replit)
 - **Auth**: Replit Auth (OpenID Connect)
-- **AI**: OpenAI integration (gpt-5-nano) for play explanations
+- **AI**: OpenAI integration (gpt-5.1) for play explanations and simulation
+- **Search**: Perplexity API for real-time news/X.com/Reddit commentary on plays
 - **Real-time**: WebSocket for chat and poll updates
 
 ## Key Features
@@ -35,6 +36,9 @@ A "Super Bowl LX Live Explainer" web application for American Football beginners
 - `poll_votes` - User votes on polls
 
 ## Recent Changes
+- **Perplexity Integration** - Explainer now searches real-time news, X.com, and Reddit (r/nfl, r/fantasyfootball) for live commentary on each play via Perplexity API, with source citations displayed below explanations
+- **Explainer in Simulation Mode** - Play explainer is now available in simulation mode, reusing the PlayFeed component with explain buttons; user-friendly error messages shown when AI is unavailable
+- **AI model upgrade** - Switched from gpt-5-nano to gpt-5.1 for more reliable responses
 - Added Simulation Mode - new /simulate page with POST /api/simulate endpoint, AI-generated play-by-play, timed play reveal with play/pause/speed controls, live scoreboard, and touchdown overlay animation
 - Added AI Chat Agent ("Gridiron Guide") - floating panel with POST /api/ai-chat endpoint, conversation history, and suggested questions
 - Fixed poll system to fetch from API instead of hardcoded data

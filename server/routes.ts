@@ -12,6 +12,60 @@ const openai = new OpenAI({
   baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
 });
 
+interface PerplexityResult {
+  commentary: string;
+  citations: string[];
+}
+
+async function searchPlayCommentary(playDescription: string, teamName: string, playerName: string): Promise<PerplexityResult> {
+  const apiKey = process.env.PERPLEXITY_API_KEY;
+  if (!apiKey) {
+    return { commentary: "", citations: [] };
+  }
+
+  try {
+    const searchQuery = `${playerName || teamName} ${playDescription} NFL game analysis commentary`;
+    const response = await fetch("https://api.perplexity.ai/chat/completions", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "llama-3.1-sonar-small-128k-online",
+        messages: [
+          {
+            role: "system",
+            content: "Search Twitter/X.com, Reddit r/nfl r/fantasyfootball, and sports news sites for real-time commentary and reactions about this NFL play. Return a concise summary of what fans, analysts, and commentators are saying. Include specific quotes or reactions when available. Keep it under 150 words."
+          },
+          {
+            role: "user",
+            content: searchQuery
+          }
+        ],
+        max_tokens: 300,
+        temperature: 0.2,
+        search_domain_filter: ["twitter.com", "x.com", "reddit.com", "espn.com", "nfl.com", "theathletic.com"],
+        search_recency_filter: "week",
+        return_related_questions: false,
+      }),
+    });
+
+    if (!response.ok) {
+      console.error("Perplexity API error:", response.status, await response.text().catch(() => ""));
+      return { commentary: "", citations: [] };
+    }
+
+    const data = await response.json() as any;
+    const commentary = data.choices?.[0]?.message?.content || "";
+    const citations: string[] = data.citations || [];
+    return { commentary, citations };
+  } catch (error) {
+    console.error("Perplexity search failed:", error);
+    return { commentary: "", citations: [] };
+  }
+}
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -187,20 +241,35 @@ export async function registerRoutes(
       }
       const { play, gameState } = parsed.data;
 
+      const teamName = play.team === "SEA" ? "Seattle Seahawks" : play.team === "NE" ? "New England Patriots" : play.team;
+
+      const perplexitySearch = searchPlayCommentary(
+        play.description,
+        teamName,
+        play.playerName || ""
+      );
+
+      const [perplexityResult] = await Promise.all([perplexitySearch]);
+      const hasCommentary = perplexityResult.commentary.length > 0;
+
+      const realTimeContext = hasCommentary
+        ? `\n\nREAL-TIME COMMENTARY FROM NEWS, X.COM & REDDIT:\n${perplexityResult.commentary}\n\nUse this real-time context to enrich your explanation. Reference what fans, analysts, or commentators are saying when relevant. If a source has an interesting take, mention it naturally.`
+        : "";
+
       const response = await openai.chat.completions.create({
-        model: "gpt-5-nano",
+        model: "gpt-5.1",
         messages: [
           {
             role: "system",
-            content: `You are a friendly football expert explaining Super Bowl LX (Seattle Seahawks vs New England Patriots) to complete beginners who know nothing about American football. 
+            content: `You are a friendly football expert explaining plays to complete beginners who know nothing about American football.
 
 Your job is to explain each play in simple, fun language. Include:
 1. What actually happened in plain English
 2. Why this matters for the game (strategy)
 3. Define any football terms used (like "slant route", "blitz", etc.)
-4. What the team will likely try next
+4. If real-time commentary is available, weave in what fans and analysts are saying about this play or player
 
-Keep it concise (3-4 sentences max), enthusiastic, and beginner-friendly. Use analogies to everyday life when possible. Don't use jargon without explaining it.`
+Keep it concise (4-5 sentences max), enthusiastic, and beginner-friendly. Use analogies to everyday life when possible. Don't use jargon without explaining it.`
           },
           {
             role: "user",
@@ -208,22 +277,38 @@ Keep it concise (3-4 sentences max), enthusiastic, and beginner-friendly. Use an
 
 Play: ${play.description}
 Type: ${play.type}
-Team: ${play.team === "SEA" ? "Seattle Seahawks" : "New England Patriots"}
+Team: ${teamName}
 Player: ${play.playerName || "Unknown"}
 Yards Gained: ${play.yardsGained}
 Quarter: ${play.quarter}, Time: ${play.time}
-Current Score: Seahawks ${gameState.seahawksScore} - Patriots ${gameState.patriotsScore}
-Situation: ${gameState.down}${getOrdinal(gameState.down)} down, ${gameState.yardsToGo} yards to go`
+Current Score: ${gameState.seahawksScore} - ${gameState.patriotsScore}
+Situation: ${gameState.down}${getOrdinal(gameState.down)} down, ${gameState.yardsToGo} yards to go${realTimeContext}`
           }
         ],
-        max_completion_tokens: 300,
+        max_completion_tokens: 400,
       });
 
-      const explanation = response.choices[0]?.message?.content || "Could not generate explanation.";
-      res.json({ explanation });
+      const explanation = response.choices[0]?.message?.content;
+      if (!explanation) {
+        return res.status(500).json({
+          message: "The AI explainer couldn't generate an explanation right now. This can happen when the service is busy. Please try again in a moment!",
+          explanation: null,
+          citations: [],
+        });
+      }
+
+      res.json({
+        explanation,
+        citations: perplexityResult.citations,
+        hasLiveCommentary: hasCommentary,
+      });
     } catch (error) {
       console.error("Error generating explanation:", error);
-      res.status(500).json({ message: "Failed to generate explanation" });
+      res.status(500).json({
+        message: "The explainer hit a snag. This usually means the AI service is temporarily unavailable. Give it another try!",
+        explanation: null,
+        citations: [],
+      });
     }
   });
 
@@ -302,7 +387,7 @@ Keep answers concise (2-4 sentences unless the user asks for detail). Use everyd
       const systemPrompt = `Return ONLY valid JSON with no markdown or explanation. Generate 8 key plays from an NFL game using this exact structure:
 {"homeTeam":{"code":"XX","name":"Team","color":"#hex"},"awayTeam":{"code":"YY","name":"Team","color":"#hex"},"finalScore":{"home":0,"away":0},"plays":[{"id":1,"quarter":1,"time":"12:00","teamCode":"XX","type":"Pass","description":"Short desc","yardsGained":5,"playerName":"Name","tackledBy":"Name","isTouchdown":false,"isKeyPlay":false,"homeScore":0,"awayScore":0}]}`;
 
-      function extractAndRepairJson(raw: string): string {
+      const extractAndRepairJson = (raw: string): string => {
         let cleaned = raw.replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
         const firstBrace = cleaned.indexOf("{");
         if (firstBrace > 0) cleaned = cleaned.substring(firstBrace);
@@ -438,7 +523,7 @@ Keep answers concise (2-4 sentences unless the user asks for detail). Use everyd
         res.json(normalized);
       } catch (parseErr: any) {
         console.error("Failed to parse simulation response. Error:", parseErr?.message);
-        console.error("Raw response (first 500 chars):", raw.substring(0, 500));
+        console.error("Failed to parse simulation response");
         res.status(500).json({ message: "Failed to generate simulation. Please try again." });
       }
     } catch (error) {

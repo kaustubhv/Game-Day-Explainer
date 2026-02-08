@@ -30,7 +30,7 @@ export default function Dashboard() {
 
   const [gameState, setGameState] = useState<GameState>(INITIAL_GAME_STATE);
   const [plays, setPlays] = useState<Play[]>(INITIAL_PLAYS);
-  const [explanations, setExplanations] = useState<Record<number, string>>({});
+  const [explanations, setExplanations] = useState<Record<number, string | { text: string; citations?: string[]; hasLiveCommentary?: boolean; isError?: boolean }>>({});
   const [loadingExplanation, setLoadingExplanation] = useState<number | null>(null);
   const [roomCode, setRoomCode] = useState<string>(() => {
     const params = new URLSearchParams(window.location.search);
@@ -146,9 +146,27 @@ export default function Dashboard() {
         },
       });
       const data = await res.json();
-      setExplanations((prev) => ({ ...prev, [play.id]: data.explanation }));
-    } catch {
-      toast({ title: "Could not get explanation", variant: "destructive" });
+      if (!data.explanation) {
+        throw new Error(data.message || "No explanation returned");
+      }
+      setExplanations((prev) => ({
+        ...prev,
+        [play.id]: {
+          text: data.explanation,
+          citations: data.citations || [],
+          hasLiveCommentary: data.hasLiveCommentary || false,
+        },
+      }));
+    } catch (err: any) {
+      const errorMessage = err?.message || "The explainer couldn't generate a breakdown right now. This can happen when the AI service is busy. Please try again!";
+      setExplanations((prev) => ({
+        ...prev,
+        [play.id]: {
+          text: errorMessage,
+          isError: true,
+          citations: [],
+        },
+      }));
     } finally {
       setLoadingExplanation(null);
     }

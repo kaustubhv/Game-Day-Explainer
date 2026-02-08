@@ -204,7 +204,7 @@ export default function Simulation() {
   const [isRunning, setIsRunning] = useState(false);
   const [showTouchdown, setShowTouchdown] = useState<SimTeam | null>(null);
   const [speed, setSpeed] = useState(3000);
-  const [explanations, setExplanations] = useState<Record<number, string>>({});
+  const [explanations, setExplanations] = useState<Record<number, string | { text: string; citations?: string[]; hasLiveCommentary?: boolean; isError?: boolean }>>({});
   const [loadingExplanation, setLoadingExplanation] = useState<number | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -308,20 +308,27 @@ export default function Simulation() {
       });
       const data = await res.json();
       if (!data.explanation) {
-        throw new Error("No explanation returned");
+        throw new Error(data.message || "No explanation returned");
       }
-      setExplanations((prev) => ({ ...prev, [play.id]: data.explanation }));
-    } catch (err) {
-      console.error("Explainer error:", err);
-      setExplanations((prev) => ({ 
-        ...prev, 
-        [play.id]: "The Gridiron Guide is currently analyzing the film. This usually happens when the AI is processing complex game situations. Please try again in a few seconds!" 
+      setExplanations((prev) => ({
+        ...prev,
+        [play.id]: {
+          text: data.explanation,
+          citations: data.citations || [],
+          hasLiveCommentary: data.hasLiveCommentary || false,
+        },
       }));
-      toast({ 
-        title: "Explainer busy", 
-        description: "I couldn't get a response right now, but I've added a helpful tip instead!",
-        variant: "destructive" 
-      });
+    } catch (err: any) {
+      console.error("Explainer error:", err);
+      const errorMessage = err?.message || "The Gridiron Guide is having trouble right now. This usually happens when the AI service is busy processing requests. Please try again in a few seconds!";
+      setExplanations((prev) => ({
+        ...prev,
+        [play.id]: {
+          text: errorMessage,
+          isError: true,
+          citations: [],
+        },
+      }));
     } finally {
       setLoadingExplanation(null);
     }
