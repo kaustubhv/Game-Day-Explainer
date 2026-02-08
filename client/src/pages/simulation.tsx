@@ -516,7 +516,7 @@ export default function Simulation() {
                       id: p.id,
                       quarter: p.quarter,
                       time: p.time,
-                      team: p.teamCode,
+                      team: p.teamCode as any,
                       type: p.type,
                       description: p.description,
                       yardsGained: p.yardsGained,
