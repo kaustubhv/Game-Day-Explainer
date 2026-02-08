@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
@@ -11,6 +11,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTheme } from "@/components/theme-provider";
 import { Link } from "wouter";
+import { PlayFeed } from "@/components/play-feed";
 import {
   ArrowLeft, Play as PlayIcon, Pause, SkipForward, RotateCcw,
   Trophy, Sun, Moon, Zap, Shield, Target, Clock, ChevronRight,
@@ -203,6 +204,8 @@ export default function Simulation() {
   const [isRunning, setIsRunning] = useState(false);
   const [showTouchdown, setShowTouchdown] = useState<SimTeam | null>(null);
   const [speed, setSpeed] = useState(3000);
+  const [explanations, setExplanations] = useState<Record<number, string>>({});
+  const [loadingExplanation, setLoadingExplanation] = useState<number | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -280,6 +283,49 @@ export default function Simulation() {
     setGameInput(value);
     simulateMutation.mutate(value);
   };
+
+  const handleExplainPlay = useCallback(async (play: any) => {
+    if (explanations[play.id]) return;
+    setLoadingExplanation(play.id);
+    try {
+      const res = await apiRequest("POST", "/api/explain", {
+        play: {
+          type: play.type,
+          description: play.description,
+          team: play.teamCode,
+          yardsGained: play.yardsGained,
+          quarter: play.quarter,
+          time: play.time,
+          playerName: play.playerName,
+        },
+        gameState: {
+          seahawksScore: homeScore,
+          patriotsScore: awayScore,
+          quarter: currentQuarter,
+          down: 1, // Simulated plays don't have down/dist yet
+          yardsToGo: 10,
+        },
+      });
+      const data = await res.json();
+      if (!data.explanation) {
+        throw new Error("No explanation returned");
+      }
+      setExplanations((prev) => ({ ...prev, [play.id]: data.explanation }));
+    } catch (err) {
+      console.error("Explainer error:", err);
+      setExplanations((prev) => ({ 
+        ...prev, 
+        [play.id]: "The Gridiron Guide is currently analyzing the film. This usually happens when the AI is processing complex game situations. Please try again in a few seconds!" 
+      }));
+      toast({ 
+        title: "Explainer busy", 
+        description: "I couldn't get a response right now, but I've added a helpful tip instead!",
+        variant: "destructive" 
+      });
+    } finally {
+      setLoadingExplanation(null);
+    }
+  }, [explanations, homeScore, awayScore, currentQuarter, toast]);
 
   const handleReset = () => {
     setSimData(null);
@@ -459,24 +505,31 @@ export default function Simulation() {
                   </span>
                 )}
               </div>
-              <ScrollArea className="max-h-[500px]">
-                <div ref={scrollRef} className="p-3 space-y-2">
-                  {visiblePlays.length === 0 && (
-                    <div className="text-center py-8 text-muted-foreground text-sm">
-                      Press Start to begin the simulation...
-                    </div>
-                  )}
-                  {[...visiblePlays].reverse().map((play, idx) => (
-                    <SimPlayCard
-                      key={play.id}
-                      play={play}
-                      homeTeam={simData.homeTeam}
-                      awayTeam={simData.awayTeam}
-                      isNew={idx === 0}
-                    />
-                  ))}
-                </div>
-              </ScrollArea>
+              <div className="max-h-[600px] overflow-hidden">
+                {visiblePlays.length === 0 ? (
+                  <div className="text-center py-20 text-muted-foreground text-sm">
+                    Press Start to begin the simulation...
+                  </div>
+                ) : (
+                  <PlayFeed
+                    plays={visiblePlays.map(p => ({
+                      id: p.id,
+                      quarter: p.quarter,
+                      time: p.time,
+                      team: p.teamCode,
+                      type: p.type,
+                      description: p.description,
+                      yardsGained: p.yardsGained,
+                      playerName: p.playerName,
+                      isTouchdown: p.isTouchdown,
+                      isKeyPlay: p.isKeyPlay,
+                    })).reverse()}
+                    onExplainPlay={handleExplainPlay}
+                    explanations={explanations}
+                    loadingExplanation={loadingExplanation}
+                  />
+                )}
+              </div>
             </Card>
           </div>
         )}
