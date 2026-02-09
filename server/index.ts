@@ -59,8 +59,17 @@ app.use((req, res, next) => {
   next();
 });
 
+// Health check endpoint — registered before routes so it works even if DB/auth fail
+app.get("/health", (_req, res) => {
+  res.json({ status: "ok", timestamp: new Date().toISOString() });
+});
+
 (async () => {
-  await registerRoutes(httpServer, app);
+  try {
+    await registerRoutes(httpServer, app);
+  } catch (err) {
+    console.error("Failed to register routes (DB or auth may be unavailable):", err);
+  }
 
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
     const status = err.status || err.statusCode || 500;

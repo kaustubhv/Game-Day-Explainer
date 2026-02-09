@@ -1,6 +1,7 @@
 import { build as esbuild } from "esbuild";
 import { build as viteBuild } from "vite";
 import { rm, readFile } from "fs/promises";
+import path from "path";
 
 // server deps to bundle to reduce openat(2) syscalls
 // which helps cold start times
@@ -17,10 +18,14 @@ const allowlist = [
   "express-session",
   "jsonwebtoken",
   "memorystore",
+  "memoizee",
   "multer",
   "nanoid",
   "nodemailer",
   "openai",
+  "openid-client",
+  "p-limit",
+  "p-retry",
   "passport",
   "passport-local",
   "pg",
@@ -54,6 +59,9 @@ async function buildAll() {
     outfile: "dist/index.cjs",
     define: {
       "process.env.NODE_ENV": '"production"',
+    },
+    alias: {
+      "@shared": path.resolve("shared"),
     },
     minify: true,
     external: externals,
